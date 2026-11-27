@@ -1,89 +1,85 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MER interativo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: material de aula do professor (Banco de Dados · Aula 3)
-   IDEA: o quadro do MER em notação de Chen — retângulo, elipse, losango
-   PICTURE: o diagrama inteiro, arrastável, ocupando a tela
-   COLOUR and TYPE: fundo #f0f4f8, navy #0c2340, azul entidade, âmbar atributo, coral chave/relacionamento; Sora + Source Sans 3
-   LAYOUT: cabeçalho enxuto, canvas, barra inferior com controles */
-:root{--bg:#f0f4f8;--surface:#fff;--ink:#0c2340;--muted:#5a6f86;--line:#d5dee8;--navy:#0c2340;--blue:#1a6bb5;--amber:#d97706;--coral:#c74634;--green:#0d9488;--gold:#e8a317;--edge:#94a3b8;--shadow:0 12px 40px rgba(12,35,64,.09)}
-*{box-sizing:border-box;margin:0;padding:0;min-width:0}
-html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Source Sans 3",sans-serif}
-body{display:flex;flex-direction:column}
-.blob{position:fixed;border-radius:50%;filter:blur(42px);opacity:.3;pointer-events:none;z-index:0}
-.blob.a{width:300px;height:300px;background:#bfdbfe;top:-70px;right:-50px}
-.blob.b{width:240px;height:240px;background:#fde68a;bottom:50px;left:-60px}
-header{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.6rem 1.2rem;padding:.8rem clamp(.9rem,2.8vw,2.4rem) .6rem}
-.kicker{display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--blue);margin-bottom:.25rem}
-.kicker::before{content:"";width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,var(--coral),var(--gold))}
-h1{font-family:Sora,sans-serif;font-weight:800;font-size:clamp(1.3rem,2.6vw,1.9rem);line-height:1.1}
-.legend{display:flex;flex-wrap:wrap;gap:.4rem}
-.leg{display:inline-flex;align-items:center;gap:.45rem;background:#fff;border:1px solid var(--line);border-radius:999px;padding:.3rem .7rem;font-size:.85rem;font-weight:700}
-.leg svg{width:30px;height:18px;flex:none}
-#wrap{position:relative;z-index:1;flex:1;margin:0 clamp(.9rem,2.8vw,2.4rem);background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+/* VOICE: ferramenta de trabalho, limpa
+   IDEA: prancheta de modelagem — papel quadriculado, notação de Chen
+   PICTURE: o próprio diagrama ocupa a tela
+   COLOUR and TYPE: branco, tinta #101418, amarelo #ffd84a no selecionado; Manrope + JetBrains Mono
+   LAYOUT: barra fina no topo, canvas infinito abaixo */
+:root{color-scheme:light dark;
+--bg:light-dark(#f7f8fa,#0d1115);--grid:light-dark(#e4e7ec,#1a2027);
+--card:light-dark(#fff,#161c23);--ink:light-dark(#101418,#e8ecf1);--mute:light-dark(#5b6573,#93a0b0);
+--line:light-dark(#8a94a3,#5d6b7c);--head:light-dark(#101418,#e8ecf1);--headink:light-dark(#fff,#101418);
+--accent:#ffd84a;--pk:light-dark(#9a6b00,#ffd84a);--fk:light-dark(#2a5bd7,#7fa6ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 Manrope,system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;border-bottom:1px solid var(--grid);background:var(--card)}
+h1{font-size:16px;margin:0 8px 0 0;font-weight:800}
+button,label.t{font:600 13px Manrope,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--grid);border-radius:8px;padding:0 12px;height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:hover,label.t:hover{border-color:var(--line)}
+button.on{border-color:var(--fk);color:var(--fk)}
+button:focus-visible{outline:2px solid var(--fk);outline-offset:2px}
+.hint{color:var(--mute);font-size:12px;margin-left:auto}
+#wrap{position:relative;flex:1}
 svg#svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none}
 svg#svg.pan{cursor:grabbing}
 .ent,.att,.rel{cursor:move}
-.ent rect{fill:#fff;stroke:var(--blue);stroke-width:3}
-.ent text{font:800 15px Sora,Arial,sans-serif;fill:var(--ink)}
-.att ellipse{fill:#fff;stroke:var(--amber);stroke-width:2.4}
-.att.pk ellipse{stroke:var(--coral);stroke-width:2.8}
-.att.fk ellipse{stroke:var(--edge);stroke-width:2}
-.att text{font:700 12.5px Sora,Arial,sans-serif;fill:var(--ink)}
-.att.fk text{fill:var(--muted);font-style:italic}
-.att.pk line{stroke:var(--ink);stroke-width:1.6}
-.rel polygon{fill:#fff;stroke:var(--coral);stroke-width:2.8}
-.rel text{font:800 12px Sora,Arial,sans-serif;fill:var(--ink);text-transform:uppercase}
-.l{stroke:var(--edge);stroke-width:2}
-.la{stroke:var(--edge);stroke-width:1.5}
-.c{font:800 13px Sora,Arial,sans-serif;fill:var(--coral);paint-order:stroke;stroke:#fff;stroke-width:5px}
-.ent.sel rect{stroke:var(--gold);stroke-width:4.5}
-.dim{opacity:.13}
-.footer-bar{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .6rem;padding:.6rem clamp(.9rem,2.8vw,2.4rem)}
-.footer-bar button,.footer-bar label{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0 .95rem;height:40px;border-radius:10px;font:700 .88rem Sora,sans-serif;cursor:pointer;transition:.2s;display:inline-flex;align-items:center}
-.footer-bar button:hover,.footer-bar label:hover{background:var(--navy);color:#fff;border-color:var(--navy)}
-.footer-bar button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.footer-bar button.on{background:#eff6ff;border-color:#bfdbfe;color:var(--blue)}
-.hint{margin-left:auto;font-size:.82rem;color:var(--muted);font-weight:600}
-#toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:.5rem .95rem;border-radius:10px;font:700 .85rem Sora,sans-serif;opacity:0;transition:opacity .2s;pointer-events:none}
+.ent rect{fill:var(--head);stroke:var(--head);stroke-width:1.4}
+.ent text{fill:var(--headink);font:800 13px Manrope,sans-serif;letter-spacing:.02em}
+.ent.sel rect{stroke:var(--accent);stroke-width:4}
+.att ellipse{fill:var(--card);stroke:var(--ink);stroke-width:1.3}
+.att text{fill:var(--ink);font:400 11.5px 'JetBrains Mono',monospace}
+.att.pk ellipse{stroke:var(--pk);stroke-width:2}
+.att.pk text{fill:var(--pk);font-weight:600}
+.att.pk line{stroke:var(--pk);stroke-width:1.3}
+.att.fk ellipse{stroke:var(--fk);stroke-dasharray:0}
+.att.fk text{fill:var(--fk);font-style:italic}
+.rel polygon{fill:var(--card);stroke:var(--ink);stroke-width:1.2}
+.rel text{fill:var(--ink);font:italic 600 11px Manrope,sans-serif}
+.l{stroke:var(--line);stroke-width:1.3}
+.la{stroke:var(--line);stroke-width:1;opacity:.75}
+.c{fill:var(--ink);font:800 11px Manrope,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.dim{opacity:.15}
+#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-weight:600;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:1}
-@media(max-width:700px){.hint{display:none}.legend{display:none}}
-@media(prefers-reduced-motion:reduce){#toast,.footer-bar button{transition:none}}
+#leg{position:absolute;left:12px;bottom:12px;background:var(--card);border:1px solid var(--grid);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--mute);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+#leg span{display:inline-flex;align-items:center;gap:6px}
+#leg svg{width:28px;height:16px}
+@media(max-width:600px){.hint{display:none}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
 <body>
-<div class="blob a"></div><div class="blob b"></div>
 <header>
-  <div>
-    <div class="kicker">Banco de Dados · MER</div>
-    <h1>Modelo Entidade-Relacionamento</h1>
-  </div>
-  <div class="legend">
-    <span class="leg"><svg viewBox="0 0 30 18"><rect x="2" y="2" width="26" height="14" rx="2" fill="#fff" stroke="#1a6bb5" stroke-width="2"/></svg>Entidade</span>
-    <span class="leg"><svg viewBox="0 0 30 18"><ellipse cx="15" cy="9" rx="13" ry="7" fill="#fff" stroke="#d97706" stroke-width="2"/></svg>Atributo</span>
-    <span class="leg"><svg viewBox="0 0 30 18"><ellipse cx="15" cy="9" rx="13" ry="7" fill="#fff" stroke="#c74634" stroke-width="2"/><line x1="9" y1="11" x2="21" y2="11" stroke="#0c2340" stroke-width="1.5"/></svg>Chave primária</span>
-    <span class="leg"><svg viewBox="0 0 30 18"><polygon points="15,1 29,9 15,17 1,9" fill="#fff" stroke="#c74634" stroke-width="2"/></svg>Relacionamento</span>
-  </div>
-</header>
-<div id="wrap">
-  <svg id="svg"><g id="vp"><g id="lines"></g><g id="atts"></g><g id="rels"></g><g id="ents"></g></g></svg>
-  <div id="toast"></div>
-</div>
-<div class="footer-bar">
+  <h1>MER — Banco de dados completo</h1>
   <button id="fit">Ajustar à tela</button>
   <button id="attrs">Ocultar atributos</button>
   <button id="fks">Mostrar chaves estrangeiras</button>
   <button id="reset">Resetar layout</button>
   <button id="copy">Copiar layout</button>
-  <label>Importar layout<input id="imp" type="file" accept=".json,application/json" hidden></label>
-  <span class="hint">Arraste tudo · fundo move o quadro · roda do mouse dá zoom · duplo clique destaca</span>
+  <label class="t">Importar layout<input id="imp" type="file" accept=".json,application/json" hidden></label>
+  <span class="hint">Arraste tabelas, elipses e losangos · arraste o fundo para mover · roda do mouse para zoom</span>
+</header>
+<div id="wrap">
+  <svg id="svg"><defs><pattern id="gp" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern></defs>
+    <rect x="-50000" y="-50000" width="100000" height="100000" fill="url(#gp)"/>
+    <g id="vp"><g id="lines"></g><g id="atts"></g><g id="rels"></g><g id="ents"></g></g></svg>
+  <div id="leg">
+    <span><svg viewBox="0 0 28 16"><rect x="1" y="2" width="26" height="12" rx="2" fill="var(--head)"/></svg>Entidade</span>
+    <span><svg viewBox="0 0 28 16"><ellipse cx="14" cy="8" rx="12" ry="6" fill="none" stroke="var(--ink)" stroke-width="1.3"/></svg>Atributo</span>
+    <span><svg viewBox="0 0 28 16"><ellipse cx="14" cy="8" rx="12" ry="6" fill="none" stroke="var(--pk)" stroke-width="2"/><line x1="8" y1="10" x2="20" y2="10" stroke="var(--pk)" stroke-width="1.3"/></svg>Chave primária</span>
+    <span><svg viewBox="0 0 28 16"><polygon points="14,1 27,8 14,15 1,8" fill="none" stroke="var(--ink)" stroke-width="1.2"/></svg>Relacionamento</span>
+    <span>Duplo clique numa tabela destaca as ligações</span>
+  </div>
+  <div id="toast"></div>
 </div>
 <script>
 {
@@ -127,12 +123,12 @@ const RELS=[
 ['PRODUTOS','MOVIMENTACOES_ESTOQUE','movimenta','1','N'],['ITENS_VENDA','MOVIMENTACOES_ESTOQUE','baixa','0..1','N'],
 ['FUNCIONARIOS','MOVIMENTACOES_ESTOQUE','registra','0..1','N']
 ];
-const NS='http://www.w3.org/2000/svg',KEY='mer-chen-v2',EH=46,CW=640,RH=560,DW=118,DH=54;
+const NS='http://www.w3.org/2000/svg',KEY='mer-chen-v2',EH=38,CW=640,RH=560,DW=118,DH=54;
 const svg=document.getElementById('svg'),vp=document.getElementById('vp');
 const gL=document.getElementById('lines'),gA=document.getElementById('atts'),gR=document.getElementById('rels'),gE=document.getElementById('ents');
-const ew=n=>Math.max(130,n.length*10.6+30);
+const ew=n=>Math.max(120,n.length*9.2+28);
 const label=a=>a.replace(/^[*+]/,'');
-const arx=a=>Math.max(44,label(a).length*3.75+18);
+const arx=a=>Math.max(42,label(a).length*3.6+16);
 let showAttrs=true,showFK=false,sel=null,view={x:0,y:0,k:1},pos={},off={},aoff={};
 const visible=a=>a[0]!=='+'||showFK;
 
@@ -170,7 +166,7 @@ function build(){
       const ga=el('g',{class:cls,'data-a':n+'|'+a},gA);
       el('ellipse',{rx,ry:19},ga);
       const tx=el('text',{'text-anchor':'middle',y:a[0]==='*'?3:4.5},ga);tx.textContent=lb;
-      if(a[0]==='*'){const hw=lb.length*3.7;el('line',{x1:-hw,y1:7,x2:hw,y2:7},ga)}
+      if(a[0]==='*'){const hw=lb.length*3.5;el('line',{x1:-hw,y1:7,x2:hw,y2:7},ga)}
       attG[n][a]=ga;
     });
   }
