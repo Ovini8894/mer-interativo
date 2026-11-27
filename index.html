@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MER interativo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de trabalho, limpa
+   IDEA: prancheta de modelagem — papel quadriculado
+   PICTURE: o próprio diagrama ocupa a tela
+   COLOUR and TYPE: branco, tinta #101418, amarelo #ffd84a no selecionado; Manrope + JetBrains Mono
+   LAYOUT: barra fina no topo, canvas infinito abaixo */
+:root{color-scheme:light dark;
+--bg:light-dark(#f7f8fa,#0d1115);--grid:light-dark(#e4e7ec,#1a2027);
+--card:light-dark(#fff,#161c23);--ink:light-dark(#101418,#e8ecf1);--mute:light-dark(#5b6573,#93a0b0);
+--line:light-dark(#8a94a3,#5d6b7c);--head:light-dark(#101418,#e8ecf1);--headink:light-dark(#fff,#101418);
+--rel:light-dark(#fff,#161c23);--accent:#ffd84a;--pk:light-dark(#9a6b00,#ffd84a);--fk:light-dark(#2a5bd7,#7fa6ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 Manrope,system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;border-bottom:1px solid var(--grid);background:var(--card)}
+h1{font-size:16px;margin:0 8px 0 0;font-weight:800}
+button,label.t{font:600 13px Manrope,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--grid);border-radius:8px;padding:0 12px;height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:hover,label.t:hover{border-color:var(--line)}
+button:focus-visible{outline:2px solid var(--fk);outline-offset:2px}
+.hint{color:var(--mute);font-size:12px;margin-left:auto}
+#wrap{position:relative;flex:1}
+svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none}
+svg.pan{cursor:grabbing}
+.ent{cursor:move}
+.ent rect.b{fill:var(--card);stroke:var(--ink);stroke-width:1.4}
+.ent rect.h{fill:var(--head)}
+.ent text.n{fill:var(--headink);font:800 12.5px Manrope,sans-serif;letter-spacing:.02em}
+.ent text.a{fill:var(--ink);font:400 11.5px 'JetBrains Mono',monospace}
+.ent text.a.pk{fill:var(--pk);font-weight:600;text-decoration:underline}
+.ent text.a.fk{fill:var(--fk);font-style:italic}
+.ent.sel rect.b{stroke:var(--accent);stroke-width:3}
+.rel{cursor:move}
+.rel polygon{fill:var(--rel);stroke:var(--ink);stroke-width:1.2}
+.rel text{fill:var(--ink);font:italic 600 11px Manrope,sans-serif}
+line.l{stroke:var(--line);stroke-width:1.3}
+text.c{fill:var(--ink);font:800 11px Manrope,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.dim{opacity:.15}
+#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-weight:600;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+#leg{position:absolute;left:12px;bottom:12px;background:var(--card);border:1px solid var(--grid);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--mute);display:flex;gap:14px;flex-wrap:wrap}
+#leg b{font-family:'JetBrains Mono',monospace;font-weight:600}
+@media(max-width:600px){.hint{display:none}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>MER — Banco de dados completo</h1>
+  <button id="fit">Ajustar à tela</button>
+  <button id="attrs">Ocultar atributos</button>
+  <button id="reset">Resetar layout</button>
+  <button id="copy">Copiar layout (JSON)</button>
+  <label class="t">Importar layout<input id="imp" type="file" accept=".json,application/json" hidden></label>
+  <span class="hint">Arraste tabelas e losangos · arraste o fundo para mover · roda do mouse para zoom</span>
+</header>
+<div id="wrap">
+  <svg id="svg"><defs><pattern id="gp" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern></defs>
+    <rect id="bgr" x="-50000" y="-50000" width="100000" height="100000" fill="url(#gp)"/>
+    <g id="vp"><g id="lines"></g><g id="rels"></g><g id="ents"></g></g>
+  </svg>
+  <div id="leg"><span><b style="color:var(--pk);text-decoration:underline">pk</b> chave primária</span><span><b style="color:var(--fk);font-style:italic">fk</b> chave estrangeira</span><span>Duplo clique numa tabela destaca as ligações</span></div>
+  <div id="toast"></div>
+</div>
+<script>
+{
+// * = PK, + = FK
+const ENTS={
+CLIENTES:[48,144,['*id_cliente','nome','cpf','telefone','email','dt_nascimento','ativo','criado_em','atualizado_em']],
+VENDAS:[480,144,['*id_venda','+id_cliente','+id_funcionario','data_venda','valor_total','status','criado_em','atualizado_em']],
+ITENS_VENDA:[904,144,['*id_item','+id_venda','+id_produto','quantidade','valor_unitario']],
+CATEGORIAS:[1336,120,['*id_categoria','nome','tipo']],
+BRINQUEDOS:[1760,144,['*id_brinquedo','nome','tipo','capacidade','idade_minima','idade_maxima','altura_minima','status','criado_em','atualizado_em']],
+FORNECEDORES:[2192,144,['*id_fornecedor','nome','cnpj','telefone','email']],
+PRODUTOS:[1336,389,['*id_produto','+id_categoria','nome','tipo_item','preco','estoque','ativo','criado_em','atualizado_em']],
+INGRESSOS_EMITIDOS:[904,480,['*id_ingresso','+id_item','+id_cliente','codigo','data_emissao','data_validade','data_uso','status']],
+DESPESAS:[2192,480,['*id_despesa','+id_categoria','+id_fornecedor','+id_manutencao','+id_funcionario','descricao','valor','data_despesa','vencimento','data_pagamento','status','criado_em','atualizado_em']],
+CARGOS:[48,660,['*id_cargo','nome']],
+FORMAS_PAGAMENTO:[480,617,['*id_forma_pagamento','nome']],
+ESCALAS_BRINQUEDO:[1760,703,['*id_escala','+id_brinquedo','+id_funcionario','inicio','fim']],
+FUNCIONARIOS:[48,857,['*id_funcionario','+id_cargo','nome','cpf','telefone','salario','data_admissao','data_demissao','ativo','criado_em','atualizado_em']],
+PAGAMENTOS:[480,811,['*id_pagamento','+id_venda','+id_forma_pagamento','valor','parcelas','data_pagamento','status']],
+ACESSOS_BRINQUEDOS:[904,948,['*id_acesso','+id_ingresso','+id_brinquedo','data_hora']],
+TIPOS_INGRESSO:[1336,902,['*id_tipo_ingresso','+id_produto','descricao','validade_dias']],
+MANUTENCOES:[1760,1037,['*id_manutencao','+id_brinquedo','+id_funcionario','tipo','data_inicio','data_conclusao','proxima_revisao','descricao','status']],
+MOVIMENTACOES_ESTOQUE:[2192,1174,['*id_movimentacao','+id_produto','+id_item','+id_funcionario','tipo','quantidade','data_movimentacao']],
+PACOTES:[1336,1188,['*id_pacote','+id_produto','descricao','validade_dias','data_criacao','ativo']],
+ITENS_PACOTE:[1336,1520,['*id_item_pacote','+id_pacote','+id_produto','quantidade']]
+};
+// [lado 1, lado N, verbo, card 1, card N]
+const RELS=[
+['CLIENTES','VENDAS','realiza','0..1','N'],
+['VENDAS','ITENS_VENDA','contém','1','N'],
+['CLIENTES','INGRESSOS_EMITIDOS','possui','0..1','N'],
+['ITENS_VENDA','INGRESSOS_EMITIDOS','origina','1','N'],
+['VENDAS','PAGAMENTOS','é paga por','1','N'],
+['FORMAS_PAGAMENTO','PAGAMENTOS','classifica','1','N'],
+['FUNCIONARIOS','VENDAS','registra','1','N'],
+['CARGOS','FUNCIONARIOS','ocupa','1','N'],
+['CATEGORIAS','PRODUTOS','classifica','0..1','N'],
+['PRODUTOS','ITENS_VENDA','compõe','1','N'],
+['CATEGORIAS','DESPESAS','classifica','0..1','N'],
+['FORNECEDORES','DESPESAS','fornece','0..1','N'],
+['BRINQUEDOS','ESCALAS_BRINQUEDO','possui','1','N'],
+['FUNCIONARIOS','ESCALAS_BRINQUEDO','trabalha','1','N'],
+['BRINQUEDOS','MANUTENCOES','passa por','1','N'],
+['FUNCIONARIOS','MANUTENCOES','realiza','1','N'],
+['MANUTENCOES','DESPESAS','gera','0..1','N'],
+['FUNCIONARIOS','DESPESAS','lança','0..1','N'],
+['INGRESSOS_EMITIDOS','ACESSOS_BRINQUEDOS','libera','1','N'],
+['BRINQUEDOS','ACESSOS_BRINQUEDOS','recebe','1','N'],
+['PRODUTOS','TIPOS_INGRESSO','define','1','N'],
+['PRODUTOS','PACOTES','origina','1','N'],
+['PACOTES','ITENS_PACOTE','contém','1','N'],
+['PRODUTOS','ITENS_PACOTE','compõe','1','N'],
+['PRODUTOS','MOVIMENTACOES_ESTOQUE','movimenta','1','N'],
+['ITENS_VENDA','MOVIMENTACOES_ESTOQUE','baixa','0..1','N'],
+['FUNCIONARIOS','MOVIMENTACOES_ESTOQUE','registra','0..1','N']
+];
+const W=210,HH=28,RH=17,DW=96,DH=42,KEY='mer-layout-v1';
+const NS='http://www.w3.org/2000/svg';
+const svg=document.getElementById('svg'),vp=document.getElementById('vp');
+const gL=document.getElementById('lines'),gR=document.getElementById('rels'),gE=document.getElementById('ents');
+let showAttrs=true,view={x:0,y:0,k:1},sel=null;
+let pos={},off={};
+function defaults(){pos={};off={};for(const n in ENTS)pos[n]={x:ENTS[n][0],y:ENTS[n][1]};RELS.forEach((r,i)=>off[i]={x:0,y:0})}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({pos,off,showAttrs}))}catch(e){}}
+function load(){defaults();try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)apply(s)}catch(e){}}
+function apply(s){for(const n in s.pos||{})if(pos[n]&&isFinite(s.pos[n].x))pos[n]={x:+s.pos[n].x,y:+s.pos[n].y};for(const i in s.off||{})if(off[i]&&isFinite(s.off[i].x))off[i]={x:+s.off[i].x,y:+s.off[i].y};if(typeof s.showAttrs==='boolean')showAttrs=s.showAttrs}
+const h=n=>HH+(showAttrs?ENTS[n][2].length*RH+8:0);
+const ctr=n=>({x:pos[n].x+W/2,y:pos[n].y+h(n)/2});
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+
+// monta entidades e losangos uma vez
+const entG={},relG={};
+function build(){
+  gE.textContent='';gR.textContent='';entG.length=0;
+  for(const n in ENTS){
+    const g=el('g',{class:'ent','data-e':n},gE);
+    el('rect',{class:'b',rx:6,width:W},g);
+    el('rect',{class:'h',rx:6,width:W,height:HH},g);
+    el('rect',{class:'hfix',y:HH-6,width:W,height:6,fill:'var(--head)'},g);
+    const t=el('text',{class:'n',x:10,y:18},g);t.textContent=n;
+    ENTS[n][2].forEach((a,i)=>{const c=a[0]==='*'?'a pk':a[0]==='+'?'a fk':'a';const tx=el('text',{class:c,x:12,y:HH+18+i*RH},g);tx.textContent=a.replace(/^[*+]/,'')});
+    entG[n]=g;
+  }
+  RELS.forEach((r,i)=>{
+    const g=el('g',{class:'rel','data-r':i},gR);
+    el('polygon',{points:`0,${-DH/2} ${DW/2},0 0,${DH/2} ${-DW/2},0`},g);
+    const t=el('text',{'text-anchor':'middle',y:4},g);t.textContent=r[2];
+    relG[i]=g;
+  });
+}
+function clip(n,tx,ty){const c=ctr(n),hw=W/2,hh=h(n)/2,dx=tx-c.x,dy=ty-c.y;if(!dx&&!dy)return c;const s=Math.min(dx?hw/Math.abs(dx):1e9,dy?hh/Math.abs(dy):1e9);return{x:c.x+dx*s,y:c.y+dy*s}}
+function relPos(i){const a=ctr(RELS[i][0]),b=ctr(RELS[i][1]);return{x:(a.x+b.x)/2+off[i].x,y:(a.y+b.y)/2+off[i].y}}
+function render(){
+  for(const n in ENTS){const g=entG[n],H=h(n);g.setAttribute('transform',`translate(${pos[n].x},${pos[n].y})`);
+    g.querySelector('rect.b').setAttribute('height',H);
+    g.querySelector('rect.hfix').style.display=showAttrs?'':'none';
+    g.querySelectorAll('text.a').forEach(t=>t.style.display=showAttrs?'':'none');
+    g.classList.toggle('sel',sel===n)}
+  let s='';
+  RELS.forEach((r,i)=>{const p=relPos(i);relG[i].setAttribute('transform',`translate(${p.x},${p.y})`);
+    [[r[0],r[3]],[r[1],r[4]]].forEach(([n,card])=>{const e=clip(n,p.x,p.y),dx=p.x-e.x,dy=p.y-e.y,L=Math.hypot(dx,dy)||1;
+      const ux=dx/L,uy=dy/L,lx=e.x+ux*16-uy*9,ly=e.y+uy*16+ux*9+4;
+      const lk=sel&&(r[0]===sel||r[1]===sel);
+      s+=`<line class="l${sel&&!lk?' dim':''}" data-r="${i}" x1="${e.x}" y1="${e.y}" x2="${p.x}" y2="${p.y}"/><text class="c${sel&&!lk?' dim':''}" text-anchor="middle" x="${lx}" y="${ly}">${card}</text>`});
+    const lk=!sel||r[0]===sel||r[1]===sel;relG[i].classList.toggle('dim',!lk)});
+  gL.innerHTML=s;
+  for(const n in ENTS){const lk=!sel||n===sel||RELS.some(r=>(r[0]===sel&&r[1]===n)||(r[1]===sel&&r[0]===n));entG[n].classList.toggle('dim',!lk)}
+  vp.setAttribute('transform',`translate(${view.x},${view.y}) scale(${view.k})`);
+  document.getElementById('attrs').textContent=showAttrs?'Ocultar atributos':'Mostrar atributos';
+}
+function fit(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const n in ENTS){x0=Math.min(x0,pos[n].x);y0=Math.min(y0,pos[n].y);x1=Math.max(x1,pos[n].x+W);y1=Math.max(y1,pos[n].y+h(n))}
+  RELS.forEach((r,i)=>{const p=relPos(i);x0=Math.min(x0,p.x-DW);x1=Math.max(x1,p.x+DW);y0=Math.min(y0,p.y-DH);y1=Math.max(y1,p.y+DH)});
+  const R=svg.getBoundingClientRect(),m=30,k=Math.min((R.width-2*m)/(x1-x0),(R.height-2*m)/(y1-y0),1.5);
+  view={k,x:(R.width-(x1-x0)*k)/2-x0*k,y:(R.height-(y1-y0)*k)/2-y0*k};render()}
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1800)}
+
+// arrastar / pan / zoom
+const pts=new Map();let drag=null,pinch=null;
+const toW=(cx,cy)=>{const R=svg.getBoundingClientRect();return{x:(cx-R.left-view.x)/view.k,y:(cy-R.top-view.y)/view.k}};
+svg.addEventListener('pointerdown',ev=>{
+  svg.setPointerCapture(ev.pointerId);pts.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:view.k,vx:view.x,vy:view.y,mx:(a.x+b.x)/2,my:(a.y+b.y)/2};drag=null;return}
+  const w=toW(ev.clientX,ev.clientY),e=ev.target.closest('[data-e]'),r=ev.target.closest('g[data-r]');
+  if(e){const n=e.dataset.e;drag={t:'e',n,dx:w.x-pos[n].x,dy:w.y-pos[n].y};gE.appendChild(e)}
+  else if(r){const i=+r.dataset.r;drag={t:'r',i,sx:w.x,sy:w.y,ox:off[i].x,oy:off[i].y}}
+  else{drag={t:'p',sx:ev.clientX,sy:ev.clientY,vx:view.x,vy:view.y};svg.classList.add('pan')}
+});
+svg.addEventListener('pointermove',ev=>{
+  if(!pts.has(ev.pointerId))return;pts.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(pinch&&pts.size===2){const [a,b]=[...pts.values()],R=svg.getBoundingClientRect(),k=Math.max(.15,Math.min(3,pinch.k*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d));
+    const mx=pinch.mx-R.left,my=pinch.my-R.top;view={k,x:mx-(mx-pinch.vx)*k/pinch.k,y:my-(my-pinch.vy)*k/pinch.k};render();return}
+  if(!drag)return;const w=toW(ev.clientX,ev.clientY);
+  if(drag.t==='e'){pos[drag.n]={x:Math.round(w.x-drag.dx),y:Math.round(w.y-drag.dy)}}
+  else if(drag.t==='r'){off[drag.i]={x:Math.round(drag.ox+w.x-drag.sx),y:Math.round(drag.oy+w.y-drag.sy)}}
+  else{view.x=drag.vx+ev.clientX-drag.sx;view.y=drag.vy+ev.clientY-drag.sy}
+  render();
+});
+const up=ev=>{pts.delete(ev.pointerId);if(pts.size<2)pinch=null;if(drag&&drag.t!=='p')save();drag=null;svg.classList.remove('pan')};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+svg.addEventListener('wheel',ev=>{ev.preventDefault();const R=svg.getBoundingClientRect(),mx=ev.clientX-R.left,my=ev.clientY-R.top;
+  const k=Math.max(.15,Math.min(3,view.k*Math.exp(-ev.deltaY*.0015)));view={k,x:mx-(mx-view.x)*k/view.k,y:my-(my-view.y)*k/view.k};render()},{passive:false});
+svg.addEventListener('dblclick',ev=>{const e=ev.target.closest('[data-e]');sel=e&&sel!==e.dataset.e?e.dataset.e:null;render()});
+// duplo-toque no celular
+let lastTap=0;svg.addEventListener('pointerup',ev=>{if(ev.pointerType!=='touch')return;const t=Date.now();if(t-lastTap<300){const e=ev.target.closest('[data-e]');sel=e&&sel!==e.dataset.e?e.dataset.e:null;render()}lastTap=t});
+
+document.getElementById('fit').onclick=fit;
+document.getElementById('attrs').onclick=()=>{showAttrs=!showAttrs;save();render()};
+document.getElementById('reset').onclick=()=>{defaults();showAttrs=true;sel=null;save();fit();toast('Layout restaurado')};
+document.getElementById('copy').onclick=async()=>{const j=JSON.stringify({pos,off,showAttrs});try{await navigator.clipboard.writeText(j);toast('Layout copiado')}catch(e){toast('Não foi possível copiar')}};
+document.getElementById('imp').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{apply(JSON.parse(await f.text()));save();fit();toast('Layout importado')}catch(e){toast('Arquivo inválido')}ev.target.value=''};
+document.addEventListener('paste',ev=>{const t=ev.clipboardData&&ev.clipboardData.getData('text');if(!t||t[0]!=='{')return;try{const s=JSON.parse(t);if(s.pos){apply(s);save();fit();toast('Layout colado')}}catch(e){}});
+new ResizeObserver(()=>render()).observe(svg);
+
+load();build();render();requestAnimationFrame(fit);
+}
+</script>
+</body>
+</html>
